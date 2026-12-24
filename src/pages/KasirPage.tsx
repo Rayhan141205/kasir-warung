@@ -1,11 +1,11 @@
-﻿import React, { useState } from 'react'
+﻿import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Minus, Plus, RotateCcw, Search, ShoppingBag, Trash2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Minus, Plus, RotateCcw, Search, ShoppingBag, Trash2 } from 'lucide-react'
 import { useSearch } from '@/hooks/useSearch'
 import { Button, Input, Sidebar, TopNavbar } from '@/components'
 import { useStore, type Product, type CheckoutItem as CartItem } from '@/context/StoreContext'
 
-const categories = ['Semua', 'Beras', 'Minyak', 'Gula', 'Telur', 'Mie & Bumbu', 'Minuman', 'Lain-lain']
+const defaultCategories = ['Semua', 'Beras', 'Minyak', 'Gula', 'Telur', 'Mie & Bumbu', 'Minuman', 'Lain-lain']
 
 const formatRupiah = (value: number) => `Rp ${value.toLocaleString('id-ID')}`
 
@@ -21,11 +21,57 @@ export const KasirPage: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState('')
   const [successMsg, setSuccessMsg] = useState('')
 
+  const catScrollRef = useRef<HTMLDivElement>(null)
+  const [canScrollLeft, setCanScrollLeft] = useState(false)
+  const [canScrollRight, setCanScrollRight] = useState(false)
+
+  const categoryList = useMemo(() => {
+    const seen = new Set(defaultCategories.map((c) => c.toLowerCase()))
+    const extras: string[] = []
+    for (const p of products) {
+      const cat = p.category.trim()
+      if (cat && !seen.has(cat.toLowerCase())) {
+        seen.add(cat.toLowerCase())
+        extras.push(cat)
+      }
+    }
+    return [...defaultCategories, ...extras]
+  }, [products])
+
+  const updateCategoryScroll = useCallback(() => {
+    const el = catScrollRef.current
+    if (!el) return
+    setCanScrollLeft(el.scrollLeft > 2)
+    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 2)
+  }, [])
+
+  useEffect(() => {
+    updateCategoryScroll()
+    const el = catScrollRef.current
+    if (!el) return
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateCategoryScroll) : null
+    ro?.observe(el)
+    window.addEventListener('resize', updateCategoryScroll)
+    return () => {
+      ro?.disconnect()
+      window.removeEventListener('resize', updateCategoryScroll)
+    }
+  }, [updateCategoryScroll, categoryList])
+
+  const scrollCategories = (direction: 'left' | 'right') => {
+    const el = catScrollRef.current
+    if (!el) return
+    const amount = Math.max(160, el.clientWidth * 0.6)
+    el.scrollBy({ left: direction === 'left' ? -amount : amount, behavior: 'smooth' })
+  }
+
   const searchedProducts = useSearch(products, searchTerm, ['name', 'category'])
   const availableProducts =
     selectedCategory === 'Semua'
       ? searchedProducts
-      : searchedProducts.filter((p) => p.category === selectedCategory)
+      : searchedProducts.filter(
+          (p) => p.category.trim().toLowerCase() === selectedCategory.toLowerCase()
+        )
 
   const subtotal = cart.reduce((sum, item) => sum + item.total, 0)
   const totalItems = cart.reduce((sum, item) => sum + item.qty, 0)
@@ -169,7 +215,7 @@ export const KasirPage: React.FC = () => {
 
       <main className={`flex-1 p-3 md:p-5 ${cart.length > 0 ? 'pb-24 lg:pb-5' : ''}`}>
         <div className="mx-auto grid max-w-[1600px] grid-cols-1 gap-4 lg:min-h-[calc(100vh-6rem)] lg:grid-cols-12">
-          <section className="flex flex-col gap-4 lg:col-span-7 xl:col-span-8">
+          <section className="flex min-w-0 flex-col gap-4 lg:col-span-7 xl:col-span-8">
             <div className="order-1 rounded-xl border border-border bg-[#FFFDF9] p-3 shadow-sm md:p-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <Link
@@ -285,30 +331,81 @@ export const KasirPage: React.FC = () => {
             </div>
 
             <div
-              className="order-2 rounded-xl border border-border bg-[#FFFDF9] p-2.5 shadow-sm lg:order-3"
+              className="order-2 rounded-xl border border-border bg-[#FFFDF9] p-2 shadow-sm lg:order-3"
               role="group"
               aria-label="Filter kategori barang"
             >
-              <div className="flex flex-wrap gap-2 lg:grid lg:grid-cols-4 xl:grid-cols-8">
-                {categories.map((cat) => {
-                  const active = selectedCategory === cat
-                  return (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => setSelectedCategory(cat)}
-                      aria-pressed={active}
-                      className={[
-                        'inline-flex min-h-[44px] items-center justify-center rounded-xl border px-3 py-2 text-center text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm',
-                        active
-                          ? 'border-primary bg-primary text-primary-foreground shadow-sm'
-                          : 'border-border bg-background/60 text-foreground hover:border-[#8B6240] hover:bg-secondary',
-                      ].join(' ')}
-                    >
-                      {cat}
-                    </button>
-                  )
-                })}
+              <div className="relative flex items-center gap-1">
+                {canScrollLeft && (
+                  <button
+                    type="button"
+                    onClick={() => scrollCategories('left')}
+                    aria-label="Geser kategori ke kiri"
+                    className="z-10 hidden h-[44px] w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-[#FFFDF9] text-foreground shadow-sm transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:inline-flex"
+                  >
+                    <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
+
+                <div className="relative min-w-0 flex-1">
+                  {canScrollLeft && (
+                    <div
+                      className="pointer-events-none absolute inset-y-0 left-0 z-[1] w-6 bg-gradient-to-r from-[#FFFDF9] to-transparent"
+                      aria-hidden="true"
+                    />
+                  )}
+
+                  <div
+                    ref={catScrollRef}
+                    onScroll={updateCategoryScroll}
+                    className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto scroll-smooth py-0.5 pr-1"
+                  >
+                    {categoryList.map((cat) => {
+                      const active = selectedCategory.toLowerCase() === cat.toLowerCase()
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={(e) => {
+                            setSelectedCategory(cat)
+                            e.currentTarget.scrollIntoView({
+                              behavior: 'smooth',
+                              inline: 'nearest',
+                              block: 'nearest',
+                            })
+                          }}
+                          aria-pressed={active}
+                          className={[
+                            'inline-flex min-h-[44px] shrink-0 items-center justify-center whitespace-nowrap rounded-lg border px-3.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                            active
+                              ? 'border-primary bg-primary text-primary-foreground shadow-sm'
+                              : 'border-border bg-background/60 text-foreground hover:border-[#8B6240] hover:bg-secondary',
+                          ].join(' ')}
+                        >
+                          {cat}
+                        </button>
+                      )
+                    })}
+                  </div>
+
+                  {canScrollRight && (
+                    <div
+                      className="pointer-events-none absolute inset-y-0 right-0 z-[1] w-8 bg-gradient-to-l from-[#FFFDF9] to-transparent"
+                      aria-hidden="true"
+                    />
+                  )}
+                </div>
+
+                {canScrollRight && (
+                  <button
+                    type="button"
+                    onClick={() => scrollCategories('right')}
+                    aria-label="Geser kategori ke kanan"
+                    className="z-10 hidden h-[44px] w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-[#FFFDF9] text-foreground shadow-sm transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:inline-flex"
+                  >
+                    <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
               </div>
             </div>
           </section>
