@@ -1,0 +1,112 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id               BigInt        @id @default(autoincrement())
+  username         String        @db.VarChar(50)
+  passwordHash     String        @map("password_hash") @db.VarChar(255)
+  recoveryCodeHash String?       @map("recovery_code_hash") @db.VarChar(255)
+  role             String        @db.VarChar(10)
+  isActive         Boolean       @default(true) @map("is_active")
+  email            String?       @unique @db.VarChar(100)
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  transactions     Transaction[]
+  debtPayments     DebtPayment[]
+
+  @@map("users")
+}
+
+model Product {
+  id               BigInt            @id @default(autoincrement())
+  name             String            @db.VarChar(100)
+  category         String            @default("Lain-lain") @db.VarChar(50)
+  hargaJual        BigInt            @map("harga_jual")
+  hargaModal       BigInt            @map("harga_modal")
+  stok             Int               @default(0)
+  satuan           String            @default("pcs") @db.VarChar(20)
+  isActive         Boolean           @default(true) @map("is_active")
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  transactionItems TransactionItem[]
+
+  @@index([category, isActive], map: "idx_products_category_active")
+  @@map("products")
+}
+
+model Debtor {
+  id           BigInt        @id @default(autoincrement())
+  nama         String        @db.VarChar(100)
+  catatan      String?       @db.VarChar(150)
+  totalHutang  BigInt        @default(0) @map("total_hutang")
+  totalCicilan BigInt        @default(0) @map("total_cicilan")
+  sisa         BigInt        @default(0)
+  status       String        @default("Belum Lunas") @db.VarChar(20)
+  isActive     Boolean       @default(true) @map("is_active")
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  transactions Transaction[]
+  debtPayments DebtPayment[]
+
+  @@map("debtors")
+}
+
+model Transaction {
+  id         BigInt            @id @default(autoincrement())
+  userId     BigInt            @map("user_id")
+  debtorId   BigInt?           @map("debtor_id")
+  clientTxId String?           @unique @map("client_tx_id") @db.VarChar(64)
+  tanggal    DateTime          @default(now()) @db.Timestamptz(6)
+  metode     String            @db.VarChar(20)
+  total      BigInt
+  uangBayar  BigInt?           @map("uang_bayar")
+  kembalian  BigInt?
+  status     String            @default("completed") @db.VarChar(15)
+  user       User              @relation(fields: [userId], references: [id], onDelete: Restrict)
+  debtor     Debtor?           @relation(fields: [debtorId], references: [id], onDelete: Restrict)
+  items      TransactionItem[]
+
+  @@index([tanggal(sort: Desc)], map: "idx_transactions_tanggal")
+  @@index([userId], map: "idx_transactions_user_id")
+  @@map("transactions")
+}
+
+model TransactionItem {
+  id                  BigInt      @id @default(autoincrement())
+  transactionId       BigInt      @map("transaction_id")
+  productId           BigInt      @map("product_id")
+  productNameSnapshot String      @map("product_name_snapshot") @db.VarChar(100)
+  qty                 Int
+  hargaJualSnapshot   BigInt      @map("harga_jual_snapshot")
+  hargaModalSnapshot  BigInt      @map("harga_modal_snapshot")
+  subtotal            BigInt
+  transaction         Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  product             Product     @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([transactionId], map: "idx_transaction_items_transaction_id")
+  @@index([productId], map: "idx_transaction_items_product_id")
+  @@map("transaction_items")
+}
+
+model DebtPayment {
+  id                 BigInt   @id @default(autoincrement())
+  debtorId           BigInt   @map("debtor_id")
+  userId             BigInt   @map("user_id")
+  jumlahCicilan      BigInt   @map("jumlah_cicilan")
+  sisaSetelahCicilan BigInt   @map("sisa_setelah_cicilan")
+  metodePembayaran   String   @default("Tunai") @map("metode_pembayaran") @db.VarChar(20)
+  tanggalCicilan     DateTime @default(now()) @map("tanggal_cicilan") @db.Timestamptz(6)
+  catatan            String?  @db.VarChar(150)
+  debtor             Debtor   @relation(fields: [debtorId], references: [id], onDelete: Restrict)
+  user               User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([debtorId, tanggalCicilan(sort: Desc)], map: "idx_debt_payments_debtor_tanggal")
+  @@index([userId], map: "idx_debt_payments_user_id")
+  @@map("debt_payments")
+}
