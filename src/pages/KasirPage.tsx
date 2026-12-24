@@ -13,7 +13,7 @@ export const KasirPage: React.FC = () => {
   const [cart, setCart] = useState<CartItem[]>([])
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedCategory, setSelectedCategory] = useState<string>('Semua')
-  const [paymentMethod, setPaymentMethod] = useState<'tunai' | 'kasbon'>('tunai')
+  const [paymentMethod, setPaymentMethod] = useState<'tunai' | 'qris' | 'kasbon'>('tunai')
   const [uangBayar, setUangBayar] = useState('')
   const [customerName, setCustomerName] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
@@ -111,17 +111,20 @@ export const KasirPage: React.FC = () => {
         setErrorMsg('Uang bayar kurang dari total belanja.')
         return
       }
-    } else if (!customerName.trim()) {
+    } else if (paymentMethod === 'kasbon' && !customerName.trim()) {
       setErrorMsg('Nama pelanggan wajib diisi untuk kasbon.')
       return
     }
 
-    const metodeLabel = paymentMethod === 'tunai' ? 'Tunai' : 'Kasbon'
+    const metodeLabel =
+      paymentMethod === 'tunai' ? 'Tunai' : paymentMethod === 'qris' ? 'QRIS' : 'Kasbon'
     completeCheckout(cart, metodeLabel, customerName)
 
     const pesan =
       paymentMethod === 'tunai'
         ? `Transaksi tunai berhasil. Stok & laporan diperbarui. Kembalian ${formatRupiah(kembalian)}.`
+        : paymentMethod === 'qris'
+        ? `Transaksi QRIS sebesar ${formatRupiah(subtotal)} berhasil dicatat. Stok & laporan diperbarui.`
         : `Kasbon untuk ${customerName.trim()} sebesar ${formatRupiah(subtotal)} berhasil dicatat. Stok, laporan & kasbon diperbarui.`
 
     setCart([])
@@ -317,7 +320,7 @@ export const KasirPage: React.FC = () => {
                     <span className="mb-2 block text-sm font-medium">
                       Metode Pembayaran
                     </span>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-3 gap-2">
                       <button
                         type="button"
                         onClick={() => {
@@ -333,6 +336,22 @@ export const KasirPage: React.FC = () => {
                         ].join(' ')}
                       >
                         Tunai
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPaymentMethod('qris')
+                          setErrorMsg('')
+                        }}
+                        aria-pressed={paymentMethod === 'qris'}
+                        className={[
+                          'inline-flex min-h-[44px] items-center justify-center rounded-md border px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                          paymentMethod === 'qris'
+                            ? 'border-primary bg-primary text-primary-foreground'
+                            : 'border-border bg-background text-foreground hover:bg-muted',
+                        ].join(' ')}
+                      >
+                        QRIS
                       </button>
                       <button
                         type="button"
@@ -376,6 +395,14 @@ export const KasirPage: React.FC = () => {
                         </span>
                       </div>
                     </div>
+                  ) : paymentMethod === 'qris' ? (
+                    <div className="rounded-md border border-border bg-background p-3 text-sm text-muted-foreground">
+                      Pastikan pelanggan sudah scan QRIS warung dan pembayaran diterima sebesar{' '}
+                      <span className="font-semibold tabular-nums text-foreground">
+                        {formatRupiah(subtotal)}
+                      </span>
+                      .
+                    </div>
                   ) : (
                     <div>
                       <label
@@ -410,7 +437,11 @@ export const KasirPage: React.FC = () => {
                   )}
 
                   <Button onClick={handleBayar} width="100%" variant="primary">
-                    {paymentMethod === 'tunai' ? 'Bayar Tunai' : 'Simpan Kasbon'}
+                    {paymentMethod === 'tunai'
+                      ? 'Bayar Tunai'
+                      : paymentMethod === 'qris'
+                      ? 'Konfirmasi QRIS'
+                      : 'Simpan Kasbon'}
                   </Button>
                 </div>
               </Card>

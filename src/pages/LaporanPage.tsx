@@ -2,25 +2,6 @@
 import { Card, Input, Sidebar, TopNavbar } from '@/components'
 import { useStore } from '@/context/StoreContext'
 
-type Transaction = {
-  id: number
-  tanggal: string
-  barang: string
-  qty: number
-  total: number
-  metode: 'Tunai' | 'Kasbon'
-}
-
-// Dummy transaction data for reporting
-const initialTransactions: Transaction[] = [
-  { id: 1, tanggal: '2024-01-15', barang: 'Beras Premium', qty: 2, total: 24000, metode: 'Tunai' },
-  { id: 2, tanggal: '2024-01-15', barang: 'Minyak Goreng 1L', qty: 1, total: 14500, metode: 'Kasbon' },
-  { id: 3, tanggal: '2024-01-14', barang: 'Gula Pasir 1kg', qty: 3, total: 39000, metode: 'Tunai' },
-  { id: 4, tanggal: '2024-01-14', barang: 'Telur Ayam KG', qty: 1, total: 32000, metode: 'Kasbon' },
-  { id: 5, tanggal: '2024-01-13', barang: 'Mie Goreng Instan', qty: 5, total: 12500, metode: 'Tunai' },
-  { id: 6, tanggal: '2024-01-13', barang: 'Coca-Cola 600ml', qty: 2, total: 14000, metode: 'Kasbon' },
-]
-
 const periodOptions: { value: 'harian' | 'mingguan' | 'bulanan'; label: string }[] = [
   { value: 'harian', label: 'Harian' },
   { value: 'mingguan', label: 'Mingguan' },
@@ -47,6 +28,9 @@ export const LaporanPage: React.FC = () => {
   const totalKasbon = transactions
     .filter((t) => t.metode === 'Kasbon')
     .reduce((sum, t) => sum + t.total, 0)
+  const totalQris = transactions
+    .filter((t) => t.metode === 'QRIS')
+    .reduce((sum, t) => sum + t.total, 0)
   const totalTunai = transactions
     .filter((t) => t.metode === 'Tunai')
     .reduce((sum, t) => sum + t.total, 0)
@@ -55,6 +39,7 @@ export const LaporanPage: React.FC = () => {
 
   const metodeCounts = {
     tunai: transactions.filter((t) => t.metode === 'Tunai').length,
+    qris: transactions.filter((t) => t.metode === 'QRIS').length,
     kasbon: transactions.filter((t) => t.metode === 'Kasbon').length,
   }
 
@@ -75,7 +60,6 @@ export const LaporanPage: React.FC = () => {
             <p className="text-sm text-muted-foreground">Warung Sembako</p>
           </div>
 
-          {/* Filter Periode & Pencarian */}
           <div className="mb-6 space-y-3 rounded-lg border border-border bg-card p-4">
             <div className="flex flex-wrap gap-2" role="group" aria-label="Pilih periode laporan">
               {periodOptions.map(({ value, label }) => {
@@ -108,7 +92,6 @@ export const LaporanPage: React.FC = () => {
             />
           </div>
 
-          {/* Kartu Ringkasan */}
           <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-lg border border-border bg-card p-4">
               <div className="text-sm text-muted-foreground">Total Omzet</div>
@@ -134,7 +117,6 @@ export const LaporanPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Riwayat Transaksi */}
           <Card title="Riwayat Transaksi">
             {transactions.length === 0 ? (
               <p className="py-4 text-sm text-muted-foreground">
@@ -142,7 +124,6 @@ export const LaporanPage: React.FC = () => {
               </p>
             ) : (
               <>
-                {/* Desktop: Tabel */}
                 <div className="hidden overflow-x-auto md:block">
                   <table className="w-full text-sm">
                     <thead>
@@ -171,6 +152,8 @@ export const LaporanPage: React.FC = () => {
                           <td className="p-2">
                             {transaction.metode === 'Tunai' ? (
                               <span className="font-medium text-primary">Tunai</span>
+                            ) : transaction.metode === 'QRIS' ? (
+                              <span className="font-medium text-foreground">QRIS</span>
                             ) : (
                               <span className="font-medium text-muted-foreground">Kasbon</span>
                             )}
@@ -181,7 +164,6 @@ export const LaporanPage: React.FC = () => {
                   </table>
                 </div>
 
-                {/* Mobile: Kartu */}
                 <div className="space-y-3 md:hidden">
                   {transactions.map((transaction) => (
                     <div
@@ -199,6 +181,8 @@ export const LaporanPage: React.FC = () => {
                           className={
                             transaction.metode === 'Tunai'
                               ? 'text-xs font-medium text-primary'
+                              : transaction.metode === 'QRIS'
+                              ? 'text-xs font-medium text-foreground'
                               : 'text-xs font-medium text-muted-foreground'
                           }
                         >
@@ -221,11 +205,10 @@ export const LaporanPage: React.FC = () => {
             )}
           </Card>
 
-          {/* Breakdown Metode Pembayaran */}
           {totalTransaksi > 0 && (
             <div className="mt-6">
               <Card title="Breakdown Metode Pembayaran">
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <div className="flex items-center justify-between rounded-md border border-border bg-background p-3">
                     <div>
                       <div className="text-sm font-medium text-primary">Tunai</div>
@@ -235,6 +218,17 @@ export const LaporanPage: React.FC = () => {
                     </div>
                     <div className="text-base font-bold tabular-nums">
                       {formatRupiah(totalTunai)}
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between rounded-md border border-border bg-background p-3">
+                    <div>
+                      <div className="text-sm font-medium">QRIS</div>
+                      <div className="text-xs text-muted-foreground">
+                        {metodeCounts.qris} transaksi
+                      </div>
+                    </div>
+                    <div className="text-base font-bold tabular-nums">
+                      {formatRupiah(totalQris)}
                     </div>
                   </div>
                   <div className="flex items-center justify-between rounded-md border border-border bg-background p-3">
@@ -259,4 +253,3 @@ export const LaporanPage: React.FC = () => {
 }
 
 export default LaporanPage
-

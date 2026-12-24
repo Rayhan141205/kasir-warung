@@ -23,7 +23,7 @@ export type Transaction = {
   barang: string
   qty: number
   total: number
-  metode: 'Tunai' | 'Kasbon'
+  metode: 'Tunai' | 'QRIS' | 'Kasbon'
 }
 
 export type CheckoutItem = {
@@ -82,7 +82,7 @@ type StoreContextValue = {
   transactions: Transaction[]
   completeCheckout: (
     items: CheckoutItem[],
-    metode: 'Tunai' | 'Kasbon',
+    metode: 'Tunai' | 'QRIS' | 'Kasbon',
     customerName?: string
   ) => void
 }
@@ -126,7 +126,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const completeCheckout = (
     items: CheckoutItem[],
-    metode: 'Tunai' | 'Kasbon',
+    metode: 'Tunai' | 'QRIS' | 'Kasbon',
     customerName?: string
   ) => {
     const today = new Date().toISOString().slice(0, 10)
@@ -199,3 +199,4 @@ export function useStore() {
   }
   return ctx
 }
+
