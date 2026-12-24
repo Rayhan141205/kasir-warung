@@ -7,6 +7,10 @@ import { Prisma } from '@prisma/client'
 import { prisma } from './db'
 import { HttpError } from './lib/errors'
 import { authRouter } from './routes/auth'
+import { debtorsRouter } from './routes/debtors'
+import { productsRouter } from './routes/products'
+import { reportsRouter } from './routes/reports'
+import { transactionsRouter } from './routes/transactions'
 
 const app = express()
 
@@ -30,6 +34,10 @@ app.get('/api/health', async (_req, res) => {
 })
 
 app.use('/api/auth', authRouter)
+app.use('/api/products', productsRouter)
+app.use('/api/debtors', debtorsRouter)
+app.use('/api/transactions', transactionsRouter)
+app.use('/api/reports', reportsRouter)
 
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'Endpoint tidak ditemukan.' })
@@ -53,6 +61,10 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   if (err instanceof Prisma.PrismaClientKnownRequestError) {
     if (err.code === 'P2002') {
       res.status(409).json({ error: 'Data sudah digunakan.' })
+      return
+    }
+    if (err.code === 'P2003') {
+      res.status(409).json({ error: 'Data masih terhubung dengan catatan lain.' })
       return
     }
     if (err.code === 'P2025') {
