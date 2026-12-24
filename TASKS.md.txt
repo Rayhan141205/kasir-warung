@@ -1,0 +1,189 @@
+# TASKS.md: Aplikasi Kasir Warung Sembako (POS)
+
+**Proyek:** Kasir Warung Sembako (React + Vite + Tailwind CSS + Supabase + Netlify)
+**Peran:** Kasir Planner & QA
+**Tanggal:** 23 Desember 2026
+
+> **Catatan Penting:** Semua implementasi UI/UX **WAJIB** mengikuti prinsip **anti-slop** dari skill `stopslop`. Desain bersih, fungsional, kontras tinggi, tombol jelas, teks Bahasa Indonesia natural untuk orang awam. Tidak ada gradien berlebihan, efek dekoratif yang tidak perlu, atau istilah teknis di layar kasir. *Lihat skill `stopslop` untuk detail pola desain.*
+
+---
+
+## 1. Rancangan Fitur Inti MVP
+
+### 1.1. Halaman Kasir (Desktop-First)
+- **Pencarian barang cepat:** Input nama barang atau kode, muncul daftar match.
+- **Filter kategori sembako:** Tombol filter: *Semua, Beras, Minyak, Gula, Telur, Mie & Bumbu, Minuman, Lain-lain*.
+- **Klik tambah ke keranjang:** Setiap item produk menambahkan baris ke keranjang bawah.
+- **Atur qty (quantity):** Input angka langsung di keranjang atau tombol `+` / `-`.
+- **Hitung total otomatis:** Subtotal, total, dan kembalian terupdate seketika.
+- **Pilih metode bayar:** Toggle **Tunai** / **Kasbon**.
+- **Input uang bayar (hanya untuk Tunai):** Field input angka, hitung kembalian = uang bayar - total.
+- **Tombol Bayar:** Akhiri transaksi, reset keranjang, cetak ringkas (tanpa printer struk final — tampilan layar).
+
+### 1.2. Manajemen Barang & Stok
+- **Tambah barang:** Form fields: Nama barang, Kategori, Harga modal, Harga jual, Jumlah stok.
+- **Edit barang:** Update data existente.
+- **Hapus barang:** Konfirmasi hapus.
+- **Kurang stok otomatis:** Saat transaksi disimpan, stok `products` dikurangi jumlah yang terjual.
+
+### 1.3. Fitur Kasbon (Hutang Pelanggan)
+- **Catat nama pelanggan:** Field teks.
+- **Nomor HP (opsional):** Field teks.
+- **Daftar transaksi kasbon:** Tabel riwayat pembelian dengan masa credet.
+- **Tombol catat pembayaran/cicilan:** Input jumlah pembayaran, tandai transaksi bagian lunas.
+- **Status lunas/belum lunas:** Setiap transaksi kasbon memiliki status.
+- **Total piutang berjalan:** Ringkasan jumlah hutang pelanggan seluruhnya di header/ sidebar.
+
+### 1.4. Riwayat Transaksi & Laporan
+- **Filter tanggal:** Pilih hari ini, minggu ini, bulan ini, atau rentang kustom.
+- **Omzet:** Total pendapatan per periode.
+- **Jumlah transaksi:** Count transaksi tercatat.
+- **Estimasi untung bersih:** Perhitungan `SUM(harga jual - harga modal)` untuk barang yang terjual.
+- **Ringkasan kasbon belum lunas:** Total hutang yang belum dibayar dari tabel kasbon.
+
+### 1.5. Auth Sederhana (Login) via Supabase
+- **Halaman login:** Email & Password.
+- **Registrasi (opsional/one-time):** Buat akun pertama kali.
+- **Proteksi route:** Hanya user terautentikasi yang bisaakses halaman kasir, manajemen, dan laporan.
+- **Logout:** Kembali ke halaman login.
+
+---
+
+## 2. Struktur Tabel Database Supabase
+
+Tabel-tabel berikut akan dibuat via SQL migration di Supabase. Gunakan **Row Level Security (RLS)** untuk mengamankan data.
+
+| Tabel | Kolom utama | Keterangan |
+|-------|-------------|------------|
+| `products` | `id` (UUID, PK)<br>`name` (text)<br>`category` (text, contoh: `beras`, `minyak`, `gula`, `telur`)<br>`harga_modal` (integer, dalam Rupiah)<br>`harga_jual` (integer)<br>`stok` (integer, default 0)<br>`created_at` (timestamp) | Data barang dasar & stok awal. |
+| `transactions` | `id` (UUID, PK)<br>`user_id` (UUID, FK ke auth)<br>`customer_id` (UUID, nullable, FK ke customers)<br>`metode_bayar` (text: `tunai`/`kasbon`)<br>`total_bayar` (integer)<br>`uang_kembali` (integer, nullable)<br>`kasbon_status` (text: `belum_lunas`/`lunas`, nullable)<br>`created_at` (timestamp) | Header setiap transaksi kasir. |
+| `transaction_items` | `id` (UUID, PK)<br>`transaction_id` (UUID, FK)<br>`product_id` (UUID, FK)<br>`qty` (integer)<br>`harga_satuan` (integer, harga jual saat transaksi)<br>`harga_modal` (integer, harga modal saat transaksi)<br>`subtotal` (integer) | Detail barang dalam satu transaksi. |
+| `customers` | `id` (UUID, PK)<br>`nama` (text)<br>`no_hp` (text, nullable)<br>`created_at` (timestamp) | Data pelanggan untuk kasbon. |
+| `kasbon` | `id` (UUID, PK)<br>`customer_id` (UUID, FK)<br>`total_piutang` (integer, default 0)<br>`terbayar` (integer, default 0)<br>`sisa` (integer, computed atau trigger)<br>`status` (text: `belum_lunas`/`lunas`)<br>`created_at` (timestamp) | Header hutang per pelanggan. |
+| `kasbon_payments` | `id` (UUID, PK)<br>`kasbon_id` (UUID, FK)<br>`jumlah` (integer)<br>`catatan` (text, nullable)<br>`created_at` (timestamp) | Setiap kali pelanggan bayar cicilan/penuh. |
+
+> **Catatan RLS:** Setiap tabel (termasuk `products` yang hanya bisa dibaca oleh user `authenticated`) harus memiliki kebijakan RLS sehingga hanya user terautentikasi (dengan role `kasir` atau `owner`) yang bisa INSERT/UPDATE/DELETE. Baca untuk role `authenticated` bersifat terbatas sesuai policy per tabel.
+
+---
+
+## 3. Struktur Folder Proyek React + Vite
+
+Ringkas, modular, dan siap di-scale. Ikuti struktur berikut di `C:\Projects\kasir-warung/`:
+
+```
+kasir-warung/
+├── node_modules/         (install via npm)
+├── index.html
+├── package.json
+├── vite.config.js
+├── tailwind.config.cjs
+├── tsconfig.json
+├── .env.example         (isi: VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY)
+└── src/
+    ├── assets/          (gambar icon, placeholder)
+    ├── components/
+    │   ├── common/
+    │   │   ├── Button.tsx       (variants: primary, secondary, danger)
+    │   │   ├── Input.tsx        (label + input bounded)
+    │   │   ├── Card.tsx
+    │   │   ├── LoadingSpinner.tsx
+    │   │   └── AlertToast.tsx   (anti-slop: teks singkat, kontras)
+    │   ├── layout/
+    │   │   ├── Sidebar.tsx      (navigasi: Kasir, Barang, Kasbon, Laporan)
+    │   │   ├── TopNavbar.tsx    (logo/nama warung, tombol Logout)
+    │   │   └── Breadcrumbs.tsx
+    │   ├── kasir/
+    │   │   ├── ProductList.tsx        (grid item + search + category filter)
+    │   │   ├── CartDrawer.tsx         (keranjang qty + total + bayar)
+    │   │   ├── PaymentSelector.tsx    (toggle tunai/kasbon)
+    │   │   └── ReceiptPreview.tsx     (tampilan akhir transaksi)
+    │   ├── barang/
+    │   │   ├── List.tsx               (tabel + tombol edit/hapus)
+    │   │   ├── Form.tsx               (CRUD barang)
+    │   │   └── KategoriChip.tsx
+    │   ├── kasbon/
+    │   │   ├── List.tsx               (daftar hutang pelanggan)
+    │   │   ├── AddPaymentForm.tsx     (catat pembayaran cicilan)
+    │   │   └── SummaryCard.tsx        (total piutang)
+    │   └── laporan/
+    │       ├── DateFilterPicker.tsx   (range picker hari/minggu/bulan)
+    │       ├── SummaryCard.tsx        (omzet, untung, jumlah transaksi)
+    │       └── TransactionList.tsx    (daftar transaksi terfilter)
+    ├── hooks/
+    │   ├── useSupabase.tsx          (client, session, query helpers)
+    │   ├── useAuth.tsx              (login/logout, user role)
+    │   ├── useCart.tsx              (state keranjang lokal + sync soft)
+    │   └── useCalculation.tsx       (subtotal, total, kembalian, laba kotor)
+    ├── pages/
+    │   ├── LoginPage.tsx            (halaman auth)
+    │   ├── KasirPage.tsx            (dashboard kasir — desktop-first)
+    │   ├── BarangPage.tsx           (manajemen barang & stok)
+    │   ├── KasbonPage.tsx           (fitur hutang pelanggan)
+    │   └── LaporanPage.tsx          (riwayat & laporan — responsif HP)
+    ├── lib/
+    │   └── supabase.ts              (inisialisasi client Supabase)
+    └── styles/
+        └── globals.css                (Tailwind @import + anti-slop base styles)
+```
+
+**Aturan Folder:**
+- Gunakan ekstensi `.tsx` untuk komponen React yang mengandalkan TypeScript.
+- Semua warna, spasi, font diatur melalui Tailwind config (`tailwind.config.cjs`), bukan inline style yang berlebihan.
+- Komponen harus **responsive**: `sm:` untuk HP, `md:` untuk laptop, `lg:` untuk monitor PC. Halaman **Laporan & Kasbon** wajib nyala di layar HP (`max-w-sm`, `px-4`, `text-sm`).
+
+---
+
+## 4. Checklist Pengerjaan Bertahap (Bagi AI Developer)
+
+### Tahap 1: Antigravity — Setup & UI Dasor
+- [ ] Inisialisasi proyek Vite React terbaru: `npm create vite@latest . -- --template react-ts`
+- [ ] Install dependensi: `npm i tailwindcss postcss autoprefixer`, inisialisasi Tailwind.
+- [ ] Konfigurasi `tailwind.config.cjs` dengan warna default Indonesia (biru muda, hijau, merah), dan font sistem sans (tanpa mode `jit` eksplisit karena sudah bawaan Tailwind v3+).
+- [ ] Buat file `.env.example` dengan `VITE_SUPABASE_URL` dan `VITE_SUPABASE_ANON_KEY`.
+- [ ] Setup routing React Router (v6): halaman `/login`, `/kasir`, `/barang`, `/kasbon`, `/laporan`.
+- [ ] Bangun UI dasar semua halaman menggunakan komponen `common/` (Button, Input, Card, Spinner).
+- [ ] Terapkan prinsip anti-slop: warna flat, teks Indonesia natural (`Bayar`, `Kembalian`, `Total Piutang`, `Lunas`), tidak ada placeholder kosong.
+- [ ] Layout fixe: Sidebar kiri (navigasi), TopNavbar atas, area konten kanan.
+
+### Tahap 2: DeepSeek Harness — Schema & Data Dummy
+- [ ] Buat migrasi SQL di Supabase untuk 6 tabel: `products`, `transactions`, `transaction_items`, `customers`, `kasbon`, `kasbon_payments`.
+- [ ] Aktifkan **Row Level Security (RLS)** dengan kebijakan minimal:
+    - `products`: SELECT hanya untuk `authenticated` (bisa dibatasi per policy), INSERT/UPDATE/DELETE role `authenticated`.
+    - `transactions`, `transaction_items`, `customers`, `kasbon`, `kasbon_payments`: hanya `authenticated` dengan role spesifik.
+- [ ] Masukkan data dummy barang sembako Indonesia minimal 30 item: Beras 5kg, Minyak Goreng 1L, Gula Pasir 1kg, Telur Ayam, dll. Harga modal & harga jual acak realistis.
+- [ ] Buat helper fungsi perhitungan di TypeScript:
+    - `hitungSubtotal(qty, hargaSatuan)`
+    - `hitungKembalian(uangBayar, total)`
+    - `hitungLabaKotor(hargaJual - hargaModal) * qty`
+- [ ] Validasi form: qty harus > 0, harga jual > harga modal, nomor HP opsional format Indonesia.
+
+### Tahap 3: Antigravity — Integrasi CRUD & Auth
+- [ ] Integrasi `supabase` client ke semua komponen CRUD: Tambah/Edit/Hapus barang.
+- [ ] Sambungkan logika transaksi:
+    - Saat klik **Bayar (Tunai)**: simpan `transactions` + `transaction_items`, kurangi `stok` di `products`, reset keranjang.
+    - Saat klik **Bayar (Kasbon)**: simpan `transactions` + `transaction_items`, perbarui/buat header `kasbon` (tambah `total_piutang`), kurangi `stok` di `products`. JANGAN masukkan ke `kasbon_payments` saat transaksi baru (`kasbon_payments` hanya untuk pelunasan/cicilan manual di halaman Kasbon).
+- [ ] Implementasi fitur **Login via Supabase**: Halaman login, simpan `session`, proteksi route dengan `redirectIfAuthenticated` dan `requireAuth`.
+- [ ] Tombol **Logout** yang benar-benar menghapus session.
+- [ ] Form tambah pelanggan kasbon: simpan ke `customers`, buat entri `kasbon` baru dengan `total_piutang = 0`.
+
+### Tahap 4: Hermes — QA, Keamanan, & Deploy
+- [ ] **QA Checklist lengkap:**
+    - [ ] Semua tombol bekerja di desktop (1920px) dan laptop (1366px).
+    - [ ] Halaman Laporan & Kasbon responsif di HP (375px, 414px): tabel digulung horizontal, card menyempit, tombol tetap nyentuh.
+    - [ ] Fungsi hitung kembalian akurat (test edge case: uang bayar = total, uang bayar < total = warning).
+    - [ ] Filter kategori dan tanggal menampilkan data yang benar.
+    - [ ] Login gagal dengan email/salah password menampilkan error toast.
+    - [ ] User tidak terautentikasi tidak bisa akses halaman `/kasir` (redirect ke `/login`).
+- [ ] **Audit Keamanan Dasar:**
+    - [ ] Cek variabel lingkungan `.env` tidak di-commit (ada di `.gitignore`).
+    - [ ] RLS policies terpasang dengan benar: coba akses tabel tanpa auth via API tools, pastikan error 403.
+    - [ ] Pastikan data sensitif (harga, stok) tidak bocor di URL klien.
+- [ ] **Persiapan Build/Deploy ke Netlify:**
+    - [ ] Tambahkan skrip build: `npm run build` menghasilkan folder `dist/` yang bersih.
+    - [ ] Buat file `netlify.toml` dasar: `build = "npm run build"`, `publish = "dist"`, beserta redirect rules untuk SPA (`[[redirects]] from = "/*" to = "/index.html" status = 200`).
+    - [ ] Hubungi repo Git (GitHub/GitLab) atau langsung ke Netlify UI untuk deploy dari folder proyek ini.
+    - [ ] Setel setting lingkungan di Netlify: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`.
+
+---
+---
+*Catatan bagi developer selanjutnya: Semua koding UI wajib mengikuti gaya "anti-slop" dari skill `stopslop`. Jika ada ketidakpastian desain, hubungi planner sebelum melanjutkan. File ini adalah spesifikasi binding—bukan kode applikasi.*
