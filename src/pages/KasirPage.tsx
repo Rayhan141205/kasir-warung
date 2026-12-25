@@ -1,4 +1,4 @@
-﻿import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, Minus, Plus, RotateCcw, Search, ShoppingBag, Trash2 } from 'lucide-react'
 import { useSearch } from '@/hooks/useSearch'
@@ -20,6 +20,7 @@ export const KasirPage: React.FC = () => {
   const [customerName, setCustomerName] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
   const [successMsg, setSuccessMsg] = useState('')
+  const [submitting, setSubmitting] = useState(false)
 
   const catScrollRef = useRef<HTMLDivElement>(null)
   const [canScrollLeft, setCanScrollLeft] = useState(false)
@@ -158,7 +159,8 @@ export const KasirPage: React.FC = () => {
     setSuccessMsg('')
   }
 
-  const handleBayar = () => {
+  const handleBayar = async () => {
+    if (submitting) return
     setSuccessMsg('')
     if (cart.length === 0) {
       setErrorMsg('Keranjang masih kosong.')
@@ -180,23 +182,38 @@ export const KasirPage: React.FC = () => {
 
     const metodeLabel =
       paymentMethod === 'tunai' ? 'Tunai' : paymentMethod === 'qris' ? 'QRIS' : 'Kasbon'
-    completeCheckout(cart, metodeLabel, customerName)
 
-    const pesan =
-      paymentMethod === 'tunai'
-        ? `Transaksi tunai berhasil. Kembalian ${formatRupiah(kembalian)}.`
-        : paymentMethod === 'qris'
-        ? `Transaksi QRIS sebesar ${formatRupiah(subtotal)} berhasil dicatat.`
-        : `Kasbon ${customerName.trim()} sebesar ${formatRupiah(subtotal)} berhasil dicatat.`
-
-    setCart([])
-    setSearchTerm('')
-    setSelectedCategory('Semua')
-    setPaymentMethod('tunai')
-    setUangBayar('')
-    setCustomerName('')
+    setSubmitting(true)
     setErrorMsg('')
-    setSuccessMsg(pesan)
+    try {
+      const tx = await completeCheckout(
+        cart,
+        metodeLabel,
+        customerName,
+        paymentMethod === 'tunai' ? { uangBayar: bayarNumber } : undefined
+      )
+
+      const pesan =
+        paymentMethod === 'tunai'
+          ? `Transaksi tunai berhasil. Kembalian ${formatRupiah(tx.kembalian ?? kembalian)}.`
+          : paymentMethod === 'qris'
+          ? `Transaksi QRIS sebesar ${formatRupiah(tx.total)} berhasil dicatat.`
+          : `Kasbon ${customerName.trim()} sebesar ${formatRupiah(tx.total)} berhasil dicatat.`
+
+      setCart([])
+      setSearchTerm('')
+      setSelectedCategory('Semua')
+      setPaymentMethod('tunai')
+      setUangBayar('')
+      setCustomerName('')
+      setSuccessMsg(pesan)
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Gagal memproses transaksi ke server.'
+      )
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   const scrollToCheckout = () => {
@@ -611,7 +628,8 @@ export const KasirPage: React.FC = () => {
                   Batal
                 </button>
                 <Button
-                  onClick={handleBayar}
+                  onClick={() => void handleBayar()}
+                  disabled={submitting}
                   variant="primary"
                   size="lg"
                   className="col-span-2 w-full"
