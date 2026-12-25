@@ -162,6 +162,13 @@ Buka **`http://localhost:5173`** di browser. Pada penggunaan pertama kali dengan
 
 ---
 
+## Catatan Operasional & Status Fitur
+* **Skrip Operasional Lokal (`scripts/`):** `start-warung.bat` (launcher offline 1-klik), `backup-db.bat` (dump harian WIB + rotasi 20 file), dan `restore-db.bat` (mode `[1]` tes restore aman ke DB sementara & mode `[2]` restore aktif dengan konfirmasi `YA` + backup pengaman). Panduan lengkap ada di `docs/PANDUAN_OPERASIONAL.md`.
+* **Status RBAC & Akun:** Backend API sudah mendukung penuh dua role (`owner` dan `kasir`). UI kelola akun kasir masuk rencana pengembangan; operasional awal warung keluarga menggunakan 1 akun `owner`.
+* **Keamanan & Rencana Pengembangan:** *Recovery code* `owner` otomatis diganti dengan kode baru setiap kali dipakai. Audit log database dan pengaturan `TRUST_PROXY` (untuk deployment online di balik reverse proxy) masuk rencana pengembangan.
+
+---
+
 ## Pengembang
 
 **Muhammad Rayhan Pratama**
